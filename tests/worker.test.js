@@ -36,7 +36,7 @@ test('losing the reply after dispatch must not dial again through the OS', async
   let sent = 0;
   const made = [];
   const element = () => {
-    const node = { style: {}, attachShadow: element, append() {}, setAttribute() {}, addEventListener() {}, showPopover() {}, click() { native++; } };
+    const node = { style: {}, attachShadow: element, matches() {}, append() {}, setAttribute() {}, addEventListener() {}, showPopover() {}, click() { native++; } };
     made.push(node);
     return node;
   };
@@ -46,7 +46,8 @@ test('losing the reply after dispatch must not dial again through the OS', async
   }
   vm.runInNewContext(readFileSync(new URL('../js/content.js', import.meta.url), 'utf8'), {
     Element, window: { addEventListener(name, fn) { click = fn; } },
-    document: { createElement: element, documentElement: element() },
+    document: { createElementNS: (_, tag) => element(tag), documentElement: element(), querySelectorAll: () => [] },
+    MutationObserver: class { observe() {} },
     CSSStyleSheet: class { replaceSync() {} }, setTimeout() {}, clearTimeout() {},
     chrome: { runtime: { id: 'test', async sendMessage() { sent++; throw new Error('reply lost'); } } },
   });
@@ -54,4 +55,27 @@ test('losing the reply after dispatch must not dial again through the OS', async
   assert.equal(sent, 1);
   assert.equal(native, 0);
   assert.ok(made.some((node) => /phone is ringing/.test(node.textContent)), 'the user is told');
+});
+
+test('putting the computer clock back does not block a number', async (t) => {
+  let receive;
+  let calls = { 204: Date.now() + 3_600_000 };
+  const event = { addListener() {} };
+  const area = { async setAccessLevel() {}, async get() { return {}; }, onChanged: event };
+  globalThis.chrome = {
+    storage: {
+      sync: area,
+      local: { ...area, async get() { return { link: 'https://api.intelicall.co.uk/call.php?key_ext=TEST&number=' }; } },
+      session: { async get() { return { calls: { ...calls } }; }, async set(value) { calls = value.calls; } },
+    },
+    runtime: { id: 'test', onMessage: { addListener(fn) { receive = fn; } }, onInstalled: event, onStartup: event },
+    contextMenus: { onClicked: event },
+  };
+  globalThis.self = { location: { origin: 'test' } };
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true }));
+  t.after(() => { delete globalThis.chrome; delete globalThis.self; });
+  await import('../background.js?clock');
+  const call = () => new Promise((resolve) => receive({ type: 'call', number: '204' }, { id: 'test', origin: 'test' }, resolve));
+  assert.deepEqual(await call(), { ok: true });
+  assert.equal((await call()).error, 'repeat');
 });

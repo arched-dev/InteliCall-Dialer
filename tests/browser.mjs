@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
-const root = resolve(import.meta.dirname, '..');
+// Set EXTENSION to test an unpacked release instead of the source.
+const root = resolve(process.env.EXTENSION ?? join(import.meta.dirname, '..'));
 const shots = process.env.SHOTS;
 const KEY = 'FAKEKEY123';
 const LINK = `https://api.intelicall.co.uk/call.php?key_ext=${KEY}&number=`;
@@ -37,7 +38,8 @@ const pageHtml = `<!doctype html><title>t</title><style>body{margin:0}a,iframe{d
 <iframe srcdoc="<style>body{margin:0}a{display:block;height:40px}</style><a href='tel:01632960021'>Frame</a>"></iframe>
 <script>shadow.attachShadow({mode:'open'}).innerHTML='<a href="tel:01632960022" style="display:block;height:40px">Shadow</a>';
 setTimeout(()=>{const d=document.createElement('div');d.innerHTML='<a id=late href="tel:01632960020">Late</a>';document.body.append(d)},50)</script>`;
-const site = createServer((req, res) => res.writeHead(200, {
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><a href="tel:210"><rect width="300" height="100"/></a></svg>`;
+const site = createServer((req, res) => req.url === '/svg' ? res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(svg) : res.writeHead(200, {
   'content-type': 'text/html', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
 }).end(pageHtml)).listen(0, '127.0.0.1');
 await sleep(100);
@@ -143,7 +145,7 @@ async function check(name, run) {
 try {
   const worker = async () => {
     // Chrome has built-in extensions with a background.js too, so check the name.
-    for (const end = Date.now() + 5_000; Date.now() < end; await sleep(100)) {
+    for (const end = Date.now() + 20_000; Date.now() < end; await sleep(100)) {
       const { targetInfos } = await cdp('Target.getTargets');
       if (process.env.DEBUG) console.log(targetInfos.map((t) => `${t.type} ${t.url}`));
       for (const target of targetInfos.filter((t) => t.type === 'service_worker' && t.url.endsWith('/background.js'))) {
@@ -336,17 +338,94 @@ try {
   });
   await check('Cancel clears the revealed draft from the hidden field', async () => {
     await click(popup, '#change');
-    await until(async () => (await text('#headline')) === 'Change your link', 'the form');
+    await until(() => evaluate(popup, '!setup.hidden'), 'the form');
     await type('#link', 'draft');
     await click(popup, '#reveal');
     await click(popup, '#cancel');
     assert.ok(await evaluate(popup, "link.value === '' && reveal.getAttribute('aria-pressed') === 'false'"));
   });
+  const message = `document.querySelector('intelicall-dialer-message')`;
+  await check('clicking a number while editing text does not call it', async () => {
+    await newPage();
+    await evaluate(page, `document.body.innerHTML = '<div contenteditable><a id=edit href="tel:211">Call</a></div>'`);
+    await click(page, '#edit');
+    await sleep(350);
+    assert.equal(calls.length, 0, 'contenteditable');
+    await evaluate(page, `document.body.innerHTML = '<a id=edit href="tel:211">Call</a>'; document.designMode = 'on'`);
+    await click(page, '#edit');
+    await sleep(350);
+    assert.equal(calls.length, 0, 'designMode');
+  });
+  await check('links still work after a page rewrites itself', async () => {
+    await newPage();
+    await evaluate(page, `document.open(); document.write('<!doctype html><body><a id=w style="display:block;height:40px" href="tel:212">Call</a>'); document.close()`);
+    await sleep(200);
+    await click(page, '#w');
+    await until(() => calls.length === 1, 'the call');
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+  });
+  await check('page styles cannot hide the message', async () => {
+    await newPage();
+    await evaluate(page, `document.querySelector('#plain').href = 'tel:213'; document.body.insertAdjacentHTML('beforeend', '<style>:not(:defined) { display: none; visibility: hidden; opacity: 0 }</style>')`);
+    await click(page, '#plain');
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+    assert.ok(await evaluate(page, `${message}.checkVisibility({ opacityProperty: true, visibilityProperty: true })`));
+  });
+  await check('the message stays above something the page opens during the call', async () => {
+    await newPage();
+    await evaluate(page, `document.querySelector('#plain').href = 'tel:214'; document.body.insertAdjacentHTML('beforeend', '<div id=cover popover=manual style="position:fixed;inset:0;width:100vw;height:100vh;margin:0">x</div>')`);
+    reply.delay = 500;
+    await click(page, '#plain');
+    await until(async () => (await toast(page)).includes('Sending'), 'the first message');
+    await evaluate(page, `document.querySelector('#cover').showPopover()`);
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+    assert.equal(await evaluate(page, `(() => { const r = ${message}.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).localName; })()`), 'intelicall-dialer-message');
+  });
+  await check('the message can be closed while a page dialog is open', async () => {
+    await newPage();
+    await evaluate(page, `document.body.insertAdjacentHTML('beforeend', '<dialog id=box><a id=boxed href="tel:215">Call</a></dialog>'); document.querySelector('#box').showModal()`);
+    await click(page, '#boxed');
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+    const [x, y] = await evaluate(page, `(() => { const r = ${message}.getBoundingClientRect(); return [r.right - 26, r.top + 26]; })()`);
+    await clickAt(page, x, y);
+    await sleep(150);
+    assert.equal(await toast(page), '');
+  });
+  await check('a dialog that closes does not take the result with it', async () => {
+    await newPage();
+    await evaluate(page, `document.body.insertAdjacentHTML('beforeend', '<dialog id=box><a id=boxed href="tel:216">Call</a></dialog>'); document.querySelector('#box').showModal()`);
+    reply.delay = 500;
+    await click(page, '#boxed');
+    await until(async () => (await toast(page)).includes('Sending'), 'the first message');
+    await evaluate(page, `document.querySelector('#box').close()`);
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+    assert.ok(await evaluate(page, `${message}.checkVisibility()`));
+  });
+  await check('links inside a picture file show a message too', async () => {
+    page = (await open(`${siteUrl}svg`)).sessionId;
+    await front(page);
+    await clickAt(page, 50, 50);
+    await until(() => calls.length === 1, 'the call');
+    await until(async () => (await toast(page)).includes('Sent to your phone'), 'the message');
+    await shot(page, 'toast-svg');
+    assert.ok(await evaluate(page, `${message}.getBoundingClientRect().height > 20`), 'the message is drawn');
+  });
+  await check('popup: a failed settings check does not claim the link is missing', async () => {
+    const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+    await cdp('Page.enable', {}, sessionId);
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.runtime) chrome.runtime.sendMessage = () => Promise.reject(new Error('down'))` }, sessionId);
+    await cdp('Page.navigate', { url: popupUrl }, sessionId);
+    await until(() => evaluate(sessionId, `document.querySelector('#app')?.hidden === false`), 'the popup');
+    assert.match(await evaluate(sessionId, `document.querySelector('.display').innerText`), /Something went wrong/);
+    await cdp('Target.closeTarget', { targetId });
+  });
   await check('popup: dark mode, change and remove', async () => {
+    await front(popup);
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, popup);
     await shot(popup, 'dark');
     await click(popup, '#change');
-    await until(async () => (await text('#headline')) === 'Change your link', 'the form');
+    await until(() => evaluate(popup, '!setup.hidden'), 'the form');
     await shot(popup, 'dark-change');
     await click(popup, '#remove');
     await until(async () => (await text('#headline')) === 'Add your link', 'removal');

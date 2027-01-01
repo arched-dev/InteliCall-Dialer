@@ -46,8 +46,15 @@ export function toDialString(input) {
   }
   text = text.normalize('NFKC').replace(/\p{Cf}/gu, '').trim();
 
-  // Anything from the first letter, comma or semicolon is an extension or a pause, not the number.
-  text = text.split(/[;,\p{L}]/u)[0];
+  // Anything from the first letter, comma or semicolon is an extension, a pause or a note, not the number.
+  const end = text.search(/[;,\p{L}]/u);
+  if (end >= 0) {
+    const rest = text.slice(end);
+    text = text.slice(0, end);
+    // Unless the letters are part of it: "0800 FLOWERS" must not ring 0800.
+    const extension = /^(?:[;,]|(?:extension|extn|ext|[xpw])[\s.:]*\d)/i.test(rest);
+    if (!extension && text.replace(/\D/g, '').length < 9) return null;
+  }
   if (!/^[+\d\s().\-\u2010-\u2015\u2212/]*$/u.test(text)) return null;
 
   const international = /^[\s(]*\+/.test(text);
@@ -66,6 +73,8 @@ export function toDialString(input) {
       digits = international ? `00${withoutTrunk}` : withoutTrunk;
     }
   }
+  // A UK number with its country code but no plus. No UK number is dialled as 44 and ten more digits.
+  if (!international) digits = digits.replace(/^440?(?=[1-9]\d{9}$)/, '0');
   return digits.length >= MIN_DIGITS && digits.length <= MAX_DIGITS ? digits : null;
 }
 
@@ -73,7 +82,16 @@ export function toDialString(input) {
 export function findNumber(text) {
   const clean = String(text ?? '').normalize('NFKC').replace(/\p{Cf}/gu, '');
   const match = clean.match(/(?:\(?\+[ \t]*)?\(?\d(?:[\d \t().\-\u2010-\u2015\u2212]|(?<=\d)\/(?=\d)){4,}\d/u);
-  return match ? match[0].trim() : null;
+  if (!match) return null;
+  const found = match[0].trim();
+  if (toDialString(found)) return found;
+  // Too long for one number, so it's probably two side by side: stop once there's enough for the first.
+  let first = '';
+  for (const part of found.split(/(?<=\s)(?=\S)/)) {
+    first += part;
+    if (first.replace(/\D/g, '').length >= 10) break;
+  }
+  return first.trim();
 }
 
 export function buildCallUrl(link, digits) {

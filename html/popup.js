@@ -34,9 +34,15 @@ function showDialler(state = 'Ready', detail = READY) {
   $('number').focus();
 }
 
-function showSetup({ connected, broken }) {
+function showSetup({ connected, broken, error }) {
   diallerRevision++;
   $('dialler').hidden = $('number').hidden = true;
+  if (error) {
+    // Don't say the link is missing when it couldn't be checked.
+    $('setup').hidden = $('headline').hidden = true;
+    display(...failed);
+    return;
+  }
   $('setup').hidden = $('headline').hidden = false;
   $('headline').textContent = connected ? 'Change your link' : 'Add your link';
   $('manage').hidden = !connected && !broken;

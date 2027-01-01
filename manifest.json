@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "InteliCall Dialer",
   "description": "Click a phone number on any web page and your InteliCall phone dials it.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "contextMenus"],
   "host_permissions": ["https://*.intelicall.co.uk/*"],

@@ -84,7 +84,8 @@ function updateCalls(update) {
     const { calls = {} } = await chrome.storage.session.get('calls');
     const now = Date.now();
     for (const [number, expiry] of Object.entries(calls)) {
-      if (expiry <= now) delete calls[number];
+      // An expiry too far ahead means the computer's clock has been put back.
+      if (expiry <= now || expiry > now + TIMEOUT_MS + REPEAT_MS) delete calls[number];
     }
     const result = update(calls, now);
     await chrome.storage.session.set({ calls });

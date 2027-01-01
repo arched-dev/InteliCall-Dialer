@@ -16,11 +16,16 @@
     network: () => ['Call not sent', 'InteliCall couldn’t be reached. Check your connection, then try again.'],
   };
 
+  // Plain createElement doesn't make HTML elements in SVG and XML files.
+  const html = (tag) => document.createElementNS('http://www.w3.org/1999/xhtml', tag);
+
   const connected = () => Boolean(globalThis.chrome?.runtime?.id);
 
   function findPhoneLink(event) {
     for (const node of event.composedPath()) {
       if (!(node instanceof Element) || !node.matches('a, area')) continue;
+      // While you're editing, a click on a link moves the cursor. Chrome doesn't open it, so don't dial it.
+      if (node.isContentEditable || document.designMode === 'on') return null;
       const href = (node.getAttribute('href') ?? node.getAttribute('xlink:href') ?? '').trim();
       return /^tel:/i.test(href) ? href : null;
     }
@@ -29,7 +34,7 @@
 
   /** Opens the link as if the extension weren't here. Our listener ignores it because it isn't a real click. */
   function openNormally(href) {
-    const link = document.createElement('a');
+    const link = html('a');
     link.href = href;
     link.click();
   }
@@ -64,8 +69,9 @@
   }
 
   const css = `
-    :host { all: initial; position: fixed; inset: 12px 12px auto auto; width: min(360px, calc(100vw - 24px));
-      margin: 0; padding: 0; border: 0; background: none; overflow: visible; z-index: 2147483647; }
+    /* !important here beats the page's own styles, even its !important ones. */
+    :host { all: initial !important; position: fixed !important; inset: 12px 12px auto auto !important;
+      width: min(360px, calc(100vw - 24px)) !important; z-index: 2147483647 !important; }
     .toast { display: flex; gap: 12px; padding: 12px 14px; border: 4px solid #E3E6E2; border-radius: 8px;
       background: #1F6070; color: #EAF7F4; box-shadow: 0 6px 22px rgb(10 30 30 / .32);
       font: 13px/19px system-ui, "Segoe UI", Roboto, sans-serif; text-align: left; }
@@ -92,15 +98,15 @@
     host = parts = null;
   }
 
-  function createToast() {
-    host = document.createElement('intelicall-dialer-message');
+  function createToast(parent) {
+    host = html('intelicall-dialer-message');
     const root = host.attachShadow({ mode: 'closed' });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     root.adoptedStyleSheets = [sheet];
 
     const make = (tag, className, parent) => {
-      const element = document.createElement(tag);
+      const element = html(tag);
       element.className = className;
       parent.append(element);
       return element;
@@ -126,15 +132,21 @@
     close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', hideToast);
 
-    document.documentElement.append(host);
-    // The top layer keeps the message above the page's own dialogs.
+    parent.append(host);
     host.popover = 'manual';
-    host.showPopover();
   }
 
   function showToast(state, number) {
     if (!Object.hasOwn(messages, state)) return;
-    if (!host?.isConnected) createToast();
+    // Everything outside an open modal dialog ignores clicks, so the message has to go inside it.
+    const parent = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.documentElement;
+    if (host?.parentNode !== parent) {
+      hideToast();
+      createToast(parent);
+    }
+    // The top layer keeps the message above the page. Showing it again puts it above anything opened since.
+    if (host.matches(':popover-open')) host.hidePopover();
+    host.showPopover();
     const [title, detail, action = ''] = messages[state](number);
     parts.title.textContent = title;
     parts.detail.textContent = detail;
@@ -145,7 +157,11 @@
     timer = setTimeout(hideToast, SHOW_MS[state] ?? ERROR_MS);
   }
 
-  window.addEventListener('click', onClick, { capture: true });
+  const listen = () => window.addEventListener('click', onClick, { capture: true });
+  listen();
+  // document.open() removes every listener, and some pages and embedded frames build themselves with it.
+  // Adding the same listener twice does nothing, so this is safe to repeat.
+  new MutationObserver(listen).observe(document, { childList: true });
 
   if (window === window.top) {
     chrome.runtime.onMessage.addListener((message) => {

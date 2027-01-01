@@ -69,3 +69,20 @@ test('selection stops at the next line of numbers', () => {
 test('an international prefix alone cannot be dialled', () => {
   for (const value of ['00', '+00', '+0']) assert.equal(toDialString(value), null);
 });
+
+test('a number spelled with letters is not cut short', () => {
+  for (const value of ['tel:1-800-FLOWERS', '0800 FLOWERS', 'tel:0800-CALL-NOW', '1234 orders']) assert.equal(toDialString(value), null, value);
+  for (const value of ['204 ext 5', '204x5', '01632 960018 (office)', '01632960018p204']) assert.ok(toDialString(value), value);
+});
+
+test('selection with two numbers side by side gives the first', () => {
+  for (const value of ['01632960018 01632960019', '01632 960018 01632 960019', '01632 960018 - 01632 960019', '+44 1632 960018 01632 960019']) {
+    assert.equal(toDialString(findNumber(value)), '01632960018', value);
+  }
+});
+
+test('a UK number written with 44 but no plus is dialled as a UK number', () => {
+  assert.equal(toDialString('tel:441632960018'), '01632960018');
+  assert.equal(toDialString('44 (0)1632 960018'), '01632960018');
+  assert.equal(toDialString('4416'), '4416');
+});
