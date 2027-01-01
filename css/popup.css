@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  --body: #E3E6E2; --key: #F8F9F7; --edge: #B4BAB4; --ink: #16211F; --soft: #4C5955; --field: #FFFFFF;
+  --screen: #1F6070; --screen-text: #EAF7F4; --screen-soft: #BFE0DC;
+  --call: #1C7747; --call-edge: #115431; --link: #244B8A; --error: #9C2727; --off: #6B7773;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --body: #262C2D; --key: #3A4244; --edge: #161A1B; --ink: #EEF3F1; --soft: #B4C0BC; --field: #1B2021;
+    --screen: #154A57; --screen-soft: #B4D8D4;
+    --call: #23814F; --call-edge: #0F4A2B; --link: #A9C4F2; --error: #FFB0A8; --off: #75827E;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--body); }
+body { margin: 0 auto; width: 340px; background: var(--body); color: var(--ink);
+  font: 13px/19px system-ui, "Segoe UI", Roboto, sans-serif; }
+main { padding: 14px; display: grid; gap: 14px; }
+form { display: grid; gap: 14px; }
+p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.display { padding: 14px 16px 13px; border-radius: 6px; background: var(--screen); color: var(--screen-text);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / .35); }
+.state { font-weight: 600; line-height: 18px; }
+.number { display: block; width: 100%; margin: 4px 0; padding: 0; border: 0; background: none;
+  font-size: 27px; line-height: 36px; height: 36px; font-variant-numeric: tabular-nums; }
+.number:focus { outline: none; }
+.display:has(.number:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+.number::placeholder, #headline { color: var(--screen-soft); opacity: 1; }
+.detail { min-height: 17px; font-size: 12px; line-height: 17px; color: var(--screen-soft); }
+
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 8px; }
+.keypad button, .primary { border: 0; border-radius: 7px; }
+.keypad button { height: 44px; background: var(--key); box-shadow: 0 3px 0 var(--edge); font-size: 20px; font-weight: 500; }
+.primary { height: 46px; background: var(--call); box-shadow: 0 3px 0 var(--call-edge); color: #FFF; font-size: 16px; font-weight: 600; }
+.keypad button:hover, .primary:hover { filter: brightness(1.06); }
+.keypad button:active, .primary:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+.primary:active { box-shadow: 0 1px 0 var(--call-edge); }
+.primary:disabled { filter: saturate(.4); cursor: default; }
+
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.text { padding: 2px 0; border: 0; border-radius: 3px; background: none; color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.danger, .error { color: var(--error); }
+.error:empty { display: none; }
+
+.version { margin-top: -4px; color: var(--soft); font-size: 12px; line-height: 17px; }
+
+.switch { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.switch input { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; padding: 2px; border-radius: 10px; background: var(--off); cursor: pointer; }
+.switch input::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: #FFF; }
+.switch input:checked { background: var(--call); }
+.switch input:checked::before { transform: translateX(14px); }
+
+#setup { gap: 8px; }
+#setup > label { font-size: 14px; font-weight: 600; }
+#setup > p { color: var(--soft); }
+#setup > .error { color: var(--error); }
+#setup .primary { margin-top: 6px; }
+.field { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 5px; background: var(--field); }
+.field:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 1px; }
+.field:has([aria-invalid="true"]) { border-color: var(--error); }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; font-size: 14px; }
+.field input::placeholder { color: var(--soft); opacity: 1; }
+/* Hides the key like a password box, without Chrome offering to save it as a password. */
+.secret:not(:placeholder-shown) { -webkit-text-security: disc; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch input::before { transition: transform .12s; }
+  .keypad button, .primary { transition: transform .06s; }
+}
+@media (forced-colors: active) {
+  .keypad button, .primary, .display, .switch input { border: 1px solid; }
+  .switch input::before { background: ButtonText; }
+}

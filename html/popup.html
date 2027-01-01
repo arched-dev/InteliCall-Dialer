@@ -1,27 +1,59 @@
 <!DOCTYPE html>
-<html lang="uk">
-    <style>
-      html, body {
-        width: 400px;
-        height: 200px;
-        margin: 0;
-        padding: 0;
-      }
-      .saved{
-        transition: 0.5s;
-        opacity: 0;
-      }
-    </style>
-  <body style="background-color: #F7F7F7; font-family: Arial, sans-serif; padding: 10px;">
-    <h1 style="font-size: 18px; color: #333;">Set IntelliCall Phone API Link</h1>
-    <p>Adjusts any telephone number links to dial straight from your IntelliCall phone</p>
-    <p>You will need to add your phones API link in here, found in the IntelliCall portal, under your extension.</p>
-    <p></p>
-    <input placeholder="phone api call url" id="url" type="text" style="padding: 10px; border: none; border-radius: 5px; width: 70%; box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);">
-    <button id="save" style="margin-left: 10px; padding: 10px 20px; background-color: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer;">Save</button>
-    <p id="saved" class="saved">Saved...</p>
-    <script src="popup.js"></script>
-  </body>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>InteliCall Dialer</title>
+  <link rel="stylesheet" href="/css/popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main id="app" hidden>
+    <div class="display">
+      <div id="state" class="state" role="status"></div>
+      <input id="number" class="number" type="tel" aria-label="Phone number" placeholder="Enter a number" autocomplete="off" spellcheck="false" maxlength="40">
+      <div id="headline" class="number">Add your link</div>
+      <div id="detail" class="detail" aria-live="polite"></div>
+    </div>
+
+    <form id="dialler">
+      <div class="keypad">
+        <button type="button" data-key="1">1</button>
+        <button type="button" data-key="2">2</button>
+        <button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button>
+        <button type="button" data-key="5">5</button>
+        <button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button>
+        <button type="button" data-key="8">8</button>
+        <button type="button" data-key="9">9</button>
+        <button type="button" data-key="+" aria-label="Plus">+</button>
+        <button type="button" data-key="0">0</button>
+        <button type="button" data-key="delete" aria-label="Delete last digit">⌫</button>
+      </div>
+      <button id="call" class="primary">Call</button>
+      <div class="footer">
+        <label class="switch"><input id="links" type="checkbox" role="switch"><span>Dial links on web pages</span></label>
+        <button type="button" id="change" class="text">Change link</button>
+      </div>
+    </form>
+
+    <form id="setup" novalidate>
+      <label for="link">Phone API link</label>
+      <div class="field">
+        <input id="link" class="secret" type="text" placeholder="Paste your API link" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="link-error link-help">
+        <button type="button" id="reveal" class="text" aria-pressed="false">Show</button>
+      </div>
+      <p id="link-error" class="error" role="alert"></p>
+      <p id="link-help">Find it in the InteliCall portal, under your extension. It stays on this computer and web pages can’t read it.</p>
+      <button id="save" class="primary">Save link</button>
+      <div class="footer" id="manage">
+        <button type="button" id="remove" class="text danger">Remove link</button>
+        <button type="button" id="cancel" class="text">Cancel</button>
+      </div>
+    </form>
+
+    <p id="version" class="version"></p>
+  </main>
+</body>
 </html>
-
-
