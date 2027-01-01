@@ -30,6 +30,8 @@ The link contains your key, so anybody who has it can make your phone dial.
 
 Links saved by version 0.0.0.2 or earlier are moved out of Google sync automatically.
 
+See the [privacy policy](PRIVACY.md) for everything the extension stores and sends.
+
 ## Numbers
 
 Numbers are sent as plain digits, the way you would dial them on a UK phone: `+44 (0)1632 960018` is sent as `01632960018`, and `+1 202 555 0123` as `0012025550123`. Extensions (`;ext=204`) are left off.
